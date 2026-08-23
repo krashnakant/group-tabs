@@ -13,6 +13,8 @@
         --text: #171a20;
         --muted: #646b77;
         --line: #dfe3ea;
+        --success: #1e7e34;
+        --error: #b3261e;
       }
       * { box-sizing: border-box; }
       body { margin: 0; background: var(--bg); color: var(--text); font: 15px/1.5 system-ui, -apple-system, sans-serif; }
@@ -25,30 +27,37 @@
       main { padding: 32px 0 48px; }
       h2 { margin: 30px 0 10px; font-size: 13px; letter-spacing: 0.08em; text-transform: uppercase; }
       h2:first-child { margin-top: 0; }
-      .card { overflow: hidden; border: 1px solid var(--line); border-radius: 14px; background: var(--panel); }
+      .card { overflow: hidden; border: 1px solid var(--line); border-radius: 14px; background: var(--panel); margin-bottom: 16px; }
       .setting { display: grid; grid-template-columns: minmax(0, 1fr) auto; align-items: center; gap: 22px; min-height: 74px; padding: 14px 16px; }
       .setting + .setting { border-top: 1px solid var(--line); }
       .setting strong { display: block; font-size: 14px; }
       .setting p { margin: 2px 0 0; color: var(--muted); font-size: 12px; }
       select, input, button { min-height: 40px; border: 1px solid var(--line); border-radius: 9px; background: var(--panel); color: var(--text); font: inherit; }
-      select { min-width: 145px; padding: 7px 34px 7px 11px; }
-      input[type="text"] { width: 100%; margin-top: 10px; padding: 8px 11px; }
+      select { min-width: 170px; padding: 7px 34px 7px 11px; }
+      input[type="text"], input[type="password"] { width: 100%; margin-top: 8px; padding: 8px 11px; }
       input[type="checkbox"] { width: 20px; height: 20px; min-height: 20px; accent-color: var(--accent); }
       button { cursor: pointer; padding: 7px 13px; color: var(--accent); font-weight: 700; }
       button:hover:not(:disabled) { border-color: #afb6c2; background: #f0f2f6; }
       button:disabled { cursor: default; opacity: 0.5; }
       :focus-visible { outline: 3px solid color-mix(in srgb, var(--accent) 28%, transparent); outline-offset: 2px; }
       .wide { grid-template-columns: 1fr; align-items: start; }
+      .preset-btn { min-height: 28px; padding: 2px 8px; font-size: 11px; border-radius: 6px; font-weight: 600; color: var(--accent); background: color-mix(in srgb, var(--accent) 8%, var(--panel)); }
       .automation { display: grid; grid-template-columns: minmax(0, 1fr) auto; align-items: center; gap: 16px; padding: 14px 16px; border-top: 1px solid var(--line); background: color-mix(in srgb, var(--accent) 4%, var(--panel)); }
-      #idleLastRun { color: var(--muted); font-size: 12px; }
+      #idleLastRun, #testStatus { color: var(--muted); font-size: 12px; }
+      #testStatus.ok { color: var(--success); font-weight: 600; }
+      #testStatus.error { color: var(--error); font-weight: 600; }
       .privacy { margin: 24px 0 0; color: var(--muted); font-size: 12px; }
+      .badge { display: inline-block; padding: 2px 6px; border-radius: 6px; font-size: 11px; font-weight: 600; background: color-mix(in srgb, var(--accent) 15%, transparent); color: var(--accent); margin-left: 6px; vertical-align: middle; }
+      .badge-subtle { background: color-mix(in srgb, var(--muted) 15%, transparent); color: var(--muted); }
       a { color: var(--accent); }
+      .form-grid { display: grid; grid-template-columns: 1fr 1fr; gap: 12px; width: 100%; margin-top: 8px; }
       @media (max-width: 560px) {
         .setting, .automation { grid-template-columns: 1fr; gap: 10px; }
+        .form-grid { grid-template-columns: 1fr; }
         select, .automation button { width: 100%; }
       }
       @media (prefers-color-scheme: dark) {
-        :root { --accent: #8ab4f8; --bg: #14161b; --panel: #1d2026; --text: #edf0f6; --muted: #aab0bc; --line: #353944; }
+        :root { --accent: #8ab4f8; --bg: #14161b; --panel: #1d2026; --text: #edf0f6; --muted: #aab0bc; --line: #353944; --success: #81c995; --error: #f28b82; }
         button:hover:not(:disabled) { background: #292d35; border-color: #555b67; }
       }
     </style>
@@ -57,7 +66,7 @@
     <header>
       <div class="header-inner">
         <div class="mark" aria-hidden="true">GT</div>
-        <div><h1>Group Tabs settings</h1><p class="subtitle">Automation, recovery, and on-device AI</p></div>
+        <div><h1>Group Tabs settings</h1><p class="subtitle">Automation, recovery, and universal AI grouping</p></div>
       </div>
     </header>
     <main>
@@ -66,7 +75,7 @@
         <label class="setting">
           <span><strong>Auto-save groups</strong><p>Keeps the latest three recovery snapshots on this device.</p></span>
           <select id="autoSave">
-            <option value="0">Off</option><option value="0.5">Every 30 seconds</option><option value="1">Every minute</option><option value="5">Every 5 minutes</option><option value="15">Every 15 minutes</option>
+            <option value="0">Off</option><option value="1">Every minute</option><option value="5">Every 5 minutes</option><option value="15">Every 15 minutes</option>
           </select>
         </label>
       </div>
@@ -89,16 +98,94 @@
         </div>
       </div>
 
-      <h2 id="aiHeading">On-device AI</h2>
-      <div class="card" id="aiCard">
+      <h2>AI Provider <span id="aiActiveBadge" class="badge">Auto</span></h2>
+      <div class="card">
+        <label class="setting">
+          <span><strong>Active AI Engine</strong><p>Choose between Chrome's built-in model, fast local offline classification, or cloud APIs.</p></span>
+          <select id="aiProvider">
+            <option value="auto">Auto (Smart selection)</option>
+            <option value="local">Fast Local Classifier (Offline / Zero-Cloud)</option>
+            <option value="gemini">Google Gemini API (Free BYOK)</option>
+            <option value="openai">OpenAI / Groq / Compatible</option>
+            <option value="ollama">Ollama (Local LLM)</option>
+            <option value="builtin">Chrome Built-in Prompt API</option>
+          </select>
+        </label>
+
+        <!-- Fast Local Classifier Settings -->
+        <div id="localSection" class="setting wide">
+          <span>
+            <strong>Fast Local Classifier (Offline / Zero-Cloud)</strong>
+            <p>100% offline semantic categorization. Runs directly on your device with zero cloud requests and zero setup.</p>
+          </span>
+        </div>
+
+        <!-- Google Gemini Settings -->
+        <div id="geminiSection" class="setting wide">
+          <span>
+            <strong>Google Gemini API</strong>
+            <p>High speed, generous free tier. <a href="https://aistudio.google.com/app/apikey" target="_blank" rel="noopener">Get a free key from Google AI Studio</a>.</p>
+          </span>
+          <div class="form-grid">
+            <input type="password" id="geminiApiKey" placeholder="Paste Gemini API Key (AIzaSy…)" autocomplete="off" />
+            <input type="text" id="geminiModel" placeholder="gemini-2.0-flash" value="gemini-2.0-flash" />
+          </div>
+        </div>
+
+        <!-- OpenAI / Compatible Settings -->
+        <div id="openaiSection" class="setting wide">
+          <span>
+            <strong>OpenAI / Groq / Custom API</strong>
+            <p>Compatible with OpenAI, Groq, OpenRouter, DeepSeek, or any compatible endpoint.</p>
+          </span>
+          <div style="display: flex; gap: 6px; flex-wrap: wrap; margin-top: 6px;">
+            <button type="button" class="preset-btn" data-endpoint="https://api.groq.com/openai/v1" data-model="llama-3.3-70b-versatile">Preset: Groq</button>
+            <button type="button" class="preset-btn" data-endpoint="https://api.openai.com/v1" data-model="gpt-4o-mini">Preset: OpenAI</button>
+            <button type="button" class="preset-btn" data-endpoint="https://openrouter.ai/api/v1" data-model="google/gemini-2.0-flash-lite-001">Preset: OpenRouter</button>
+          </div>
+          <input type="password" id="openaiApiKey" placeholder="API Key (sk-… / gsk_…)" autocomplete="off" />
+          <div class="form-grid">
+            <input type="text" id="openaiEndpoint" placeholder="https://api.openai.com/v1" value="https://api.openai.com/v1" />
+            <input type="text" id="openaiModel" placeholder="gpt-4o-mini" value="gpt-4o-mini" />
+          </div>
+        </div>
+
+        <!-- Ollama Settings -->
+        <div id="ollamaSection" class="setting wide">
+          <span>
+            <strong>Ollama (Local Self-Hosted)</strong>
+            <p>Run 100% offline models on your own machine (e.g. <code>ollama run llama3.2</code>).</p>
+          </span>
+          <div class="form-grid">
+            <input type="text" id="ollamaEndpoint" placeholder="http://localhost:11434" value="http://localhost:11434" />
+            <input type="text" id="ollamaModel" placeholder="llama3.2" value="llama3.2" />
+          </div>
+        </div>
+
+        <!-- Builtin Chrome AI Status -->
+        <div id="builtinSection" class="setting wide">
+          <span>
+            <strong>Chrome Built-in Prompt API (Gemini Nano)</strong>
+            <p id="builtinStatusText">Checking availability on this machine…</p>
+          </span>
+        </div>
+
+        <div class="automation">
+          <output id="testStatus">Ready to test connection.</output>
+          <button id="testAI">Test AI Connection</button>
+        </div>
+      </div>
+
+      <h2>Topic Customization</h2>
+      <div class="card">
         <label class="setting wide">
-          <span><strong>Topic names</strong><p>Comma-separated categories the built-in model should prefer.</p></span>
-          <input type="text" id="categories" placeholder="Work, Development, Social" />
+          <span><strong>Category names</strong><p>Comma-separated list of categories the AI model should assign tabs to.</p></span>
+          <input type="text" id="categories" placeholder="Work, Dev, Social, Media, Shopping, News, Docs, Other" />
         </label>
       </div>
-      <p id="aiUnavailable" class="privacy" hidden>Topic grouping is unavailable because this browser does not expose the built-in Prompt API. Site grouping still works.</p>
 
-      <p class="privacy">No Group Tabs server or analytics. Manual sessions may use Chrome Sync when small enough; recovery snapshots stay on this device. <a href="privacy.html">Read the privacy policy</a>.</p>
+      <p id="tabGroupsNotice" class="privacy" hidden>Note: Tab grouping is not supported in Arc browser because Arc uses sidebar spaces instead of standard Chrome tab groups. Session backup and restore remain available.</p>
+      <p class="privacy">No Group Tabs server or analytics. Your API keys remain strictly stored on your own device and are only used for tab classification. <a href="privacy.html">Read the privacy policy</a>.</p>
     </main>
     <script src="options.js" type="module"></script>
   </body>

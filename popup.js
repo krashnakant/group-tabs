@@ -208,10 +208,19 @@ async function refreshSessions() {
 }
 
 $("settings").onclick = () => chrome.runtime.openOptionsPage();
+const openAiLink = $("openAiSettings");
+if (openAiLink) openAiLink.onclick = (e) => { e.preventDefault(); chrome.runtime.openOptionsPage(); };
 
-send({ action: "aiStatus" }).then(({ ai }) => {
+send({ action: "aiStatus" }).then(({ ai, hasTabGroups }) => {
   $("ai").hidden = !ai;
   $("aiUnavailable").hidden = ai;
+  if ($("noTabGroupsNotice")) $("noTabGroupsNotice").hidden = hasTabGroups;
+  if (!hasTabGroups) {
+    $("group").disabled = true;
+    $("ai").disabled = true;
+    $("ungroupAll").disabled = true;
+    $("toggleCollapse").disabled = true;
+  }
 });
 
 chrome.storage.onChanged.addListener((changes) => {

@@ -1,5 +1,6 @@
 import assert from "node:assert";
 import { byDomain, domainName, groupAction } from "./grouping.js";
+import { getAIConfig, resolveActiveProvider } from "./ai-providers.js";
 
 const tabs = [
   { id: 1, url: "https://github.com/foo" },
@@ -76,7 +77,7 @@ globalThis.chrome = {
   storage: {
     local: { get: async () => ({ idleMode: "domain" }), set: async (value) => { localWrite = value; } },
     session: { get: async () => ({ ownGroups: [] }), set: async () => {} },
-    sync: { get: async () => ({}), set: async () => {} },
+    sync: { get: async () => ({ geminiApiKey: "test-key" }), set: async () => {} },
   },
   alarms: { get: async () => null, create() {}, onAlarm: event() },
 };
@@ -104,6 +105,106 @@ assert.strictEqual(restored.restored, 2, "undo restores live tabs to their previ
 
 const unsupported = await request({ action: "missing" });
 assert.match(unsupported.error, /Unsupported action/, "unknown popup actions always receive a response");
+
+// Test AI configuration and provider resolver
+const config = await getAIConfig();
+assert.strictEqual(config.geminiApiKey, "test-key");
+const provider = await resolveActiveProvider(config);
+assert.strictEqual(provider, "gemini", "resolves gemini when key is configured in auto mode");
+
+const aiStatusResult = await request({ action: "aiStatus" });
+assert.strictEqual(aiStatusResult.ai, true);
+assert.strictEqual(aiStatusResult.activeProvider, "gemini");
+assert.strictEqual(aiStatusResult.hasTabGroups, true);
+
+// Test Gemini provider with mock fetch
+const originalFetch = globalThis.fetch;
+globalThis.fetch = async (url, options) => {
+  if (url.includes("generativelanguage.googleapis.com")) {
+    return {
+      ok: true,
+      json: async () => ({
+        candidates: [
+          {
+            content: {
+              parts: [
+                {
+                  text: JSON.stringify({
+                    tabs: [
+                      { id: 1, category: "Dev" },
+                      { id: 2, category: "Media" },
+                    ],
+                  }),
+                },
+              ],
+            },
+          },
+        ],
+      }),
+    };
+  }
+  if (url.includes("api.openai.com") || url.includes("localhost:11434")) {
+    return {
+      ok: true,
+      json: async () => ({
+        choices: [
+          {
+            message: {
+              content: JSON.stringify({
+                tabs: [
+                  { id: 1, category: "Dev" },
+                  { id: 2, category: "Media" },
+                ],
+              }),
+            },
+          },
+        ],
+      }),
+    };
+  }
+  return { ok: false, status: 404 };
+};
+
+const testResult = await request({
+  action: "testAIProvider",
+  provider: "gemini",
+  config: { geminiApiKey: "fake-key", geminiModel: "gemini-2.0-flash" },
+});
+assert.strictEqual(testResult.ok, true);
+assert.match(testResult.message, /Connected!/);
+
+const testOpenAIResult = await request({
+  action: "testAIProvider",
+  provider: "openai",
+  config: { openaiApiKey: "fake-key", openaiEndpoint: "https://api.openai.com/v1", openaiModel: "gpt-4o-mini" },
+});
+assert.strictEqual(testOpenAIResult.ok, true);
+
+// Test Fast Local Classifier (Offline / Zero-Cloud)
+const { classifyLocalTabs } = await import("./local-classifier.js");
+const localSample = [
+  { id: 101, title: "github.com/kubernetes/kubernetes", url: "https://github.com/kubernetes" },
+  { id: 102, title: "YouTube - Watch Lo-Fi Beats", url: "https://www.youtube.com/watch?v=123" },
+  { id: 103, title: "Amazon.com: Online Shopping for Electronics", url: "https://amazon.com/dp/123" },
+  { id: 104, title: "Jira Dashboard - Sprint Planning", url: "https://jira.atlassian.com/browse/PROJ-1" },
+  { id: 105, title: "The New York Times - Breaking News", url: "https://nytimes.com/today" },
+];
+const localClassification = classifyLocalTabs(localSample, ["Dev", "Media", "Shopping", "Work", "News", "Docs", "Social", "Other"]);
+assert.deepStrictEqual(localClassification.Dev, [101], "GitHub classifies as Dev");
+assert.deepStrictEqual(localClassification.Media, [102], "YouTube classifies as Media");
+assert.deepStrictEqual(localClassification.Shopping, [103], "Amazon classifies as Shopping");
+assert.deepStrictEqual(localClassification.Work, [104], "Jira classifies as Work");
+assert.deepStrictEqual(localClassification.News, [105], "NYTimes classifies as News");
+
+const testLocalResult = await request({
+  action: "testAIProvider",
+  provider: "local",
+  config: {},
+});
+assert.strictEqual(testLocalResult.ok, true);
+
+globalThis.fetch = originalFetch;
 delete globalThis.chrome;
 
-console.log("ok");
+console.log("All tests (including Local In-Browser ML tests) passed successfully!");
+

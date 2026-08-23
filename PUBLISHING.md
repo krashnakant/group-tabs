@@ -8,9 +8,9 @@
 ## Build the zip
 
 ```sh
-cd /Users/chaurasiak/experiments/chrome-extentions/group-tabs
-zip -FS -r group-tabs.zip manifest.json background.js grouping.js popup.html popup.js \
-  options.html options.js welcome.html welcome.js privacy.html icons \
+zip -FS -r group-tabs.zip manifest.json background.js ai-providers.js local-classifier.js grouping.js \
+  popup.html popup.js options.html options.js \
+  welcome.html welcome.js privacy.html icons \
   -x "icons/icon.svg"
 ```
 
@@ -41,7 +41,8 @@ Optional but improves listing: small promo tile 440×280.
   - `storage` — store manual sessions and settings; small manual sessions may use Chrome Sync, while large sessions and automatic recovery stay local.
   - `alarms` (v0.2+) — throttle automatic recovery snapshots after tab-group changes.
   - `idle` (v0.2+) — detect 30 minutes of inactivity for the optional "organize while away" sweep.
-- **Data usage disclosure**: tab URLs/titles are processed locally by domain rules or the browser's on-device model. The extension has no developer-operated backend or analytics. Small manual sessions may sync through Chrome Sync; automatic recovery snapshots stay on the device. Declare that the developer does not collect user data.
+  - `host_permissions` — communicate securely with user-configured AI APIs (Google Gemini, OpenAI, Groq, local Ollama) strictly when the user chooses cloud AI.
+- **Data usage disclosure**: Tab URLs/titles are processed locally by domain rules or on-device models by default. When the user explicitly configures a third-party AI provider, tab titles and hosts are sent directly over encrypted HTTPS to that provider for categorization. The developer operates no servers and collects no data.
 - **Privacy policy URL**: `https://krashnakant.github.io/group-tabs/privacy.html` — live via GitHub Pages (source: `privacy.html` in this repo, main branch). Paste into the developer-console privacy tab.
 - **Remote code**: declare "No remote code" — true, everything is bundled.
 

@@ -1,6 +1,6 @@
 # Group Tabs
 
-Browser extension for Chromium browsers: auto-group tabs by domain (on-device AI classification when the browser's built-in model is available — Gemini Nano in Chrome, Phi-4-mini in Edge), save and restore group snapshots.
+Browser extension for Chromium browsers: auto-group tabs by domain or topic (built-in Gemini Nano / Phi-4-mini, free Google Gemini API, OpenAI/Groq, or local Ollama), save and restore group snapshots.
 
 **[Website](https://krashnakant.github.io/group-tabs/)** · **[Chrome Web Store](https://chromewebstore.google.com/detail/group-tabs/phgemhmkidohfhckegoemicfjeofnlbp)**
 
@@ -15,13 +15,18 @@ Browser extension for Chromium browsers: auto-group tabs by domain (on-device AI
 
 ## Load
 
-1. `chrome://extensions` (or `edge://extensions`) → enable Developer mode
+1. `chrome://extensions` (or `edge://extensions`, `arc://extensions`, etc.) → enable Developer mode
 2. "Load unpacked" → select this folder
 
 ## Use
 
 - **Organize by site** — instant. Groups matching ungrouped, unpinned http(s) tabs in the current window; single-site tabs stay loose. Same-name tabs join existing groups. Also on `Ctrl+Shift+G` (`Cmd+Shift+G` on Mac).
-- **Organize by topic with AI** — slower. Classifies tabs through the built-in Prompt API (`LanguageModel`). Also regroups groups this extension created; manual groups and pinned tabs are never touched. Topic names are customizable in Settings.
+- **Organize by topic with AI** — classifies tabs into smart topic categories. Supports:
+  1. **Built-in Prompt API** (Chrome 138+ Gemini Nano, Edge 138+ Phi-4-mini)
+  2. **In-Browser Local Model** (100% offline, zero-cloud WebGPU/WASM model — works in any browser)
+  3. **Google Gemini API** (Free BYOK — works in Dia, Brave, Arc, Opera, etc.)
+  4. **OpenAI / Groq / OpenRouter** (Any OpenAI-compatible API)
+  5. **Local Ollama** (Self-hosted LLM on `localhost:11434`)
 - **More actions** — ungroup every group in the current window (with immediate undo), or collapse/expand groups.
 - **Save this window** — snapshots all tab groups in the current window (title, color, URLs). Small manual sessions go to `chrome.storage.sync`; large ones stay local.
 - **Restore** — opens missing URLs in a new window, skips tabs already open, restores titles/colors, and lazy-loads tabs so large restores do not spike memory.
@@ -35,7 +40,8 @@ Browser extension for Chromium browsers: auto-group tabs by domain (on-device AI
 node test.mjs
 ```
 
-## Notes
+## Browser Compatibility
 
-- AI works in any Chromium browser exposing the built-in Prompt API: Chrome 138+ (Gemini Nano) and Edge 138+ (Phi-4-mini). Chrome needs ~22 GB free disk and >4 GB VRAM (or 16 GB RAM). Browsers without it (Brave, Opera, Vivaldi) automatically hide the AI options; domain grouping works everywhere.
-- The browser's native "saved groups" have no extension API — snapshots are stored independently in extension storage.
+- **Google Chrome & Microsoft Edge**: Full built-in Prompt API support out of the box.
+- **Dia, Brave, Opera, Vivaldi**: Tab grouping and session management work out of the box. For AI topic grouping, add a free Google Gemini API key or local Ollama URL in Settings.
+- **Arc Browser**: Arc uses its own sidebar spaces instead of Chrome Tab Groups. Session saving and restoring works; tab group creation fails gracefully without crashing.

@@ -17,9 +17,9 @@
 </head>
 <body>
   <h1>Group Tabs privacy policy</h1>
-  <p class="updated">Last updated: July 17, 2026</p>
+  <p class="updated">Last updated: August 23, 2026</p>
 
-  <p class="summary"><strong>No Group Tabs server, analytics, or account.</strong> Tab organization runs on your device. Small manual sessions may sync through Chrome Sync; automatic recovery snapshots stay on this device.</p>
+  <p class="summary"><strong>No Group Tabs server, telemetry, or user accounts.</strong> Tab organization runs entirely on your device by default. If you optionally configure a third-party AI provider (e.g. Google Gemini or OpenAI), tab titles and hostnames are sent directly to that provider solely for categorization.</p>
 
   <h2>What the extension accesses</h2>
   <ul>
@@ -28,7 +28,8 @@
   </ul>
 
   <h2>Where tab organization happens</h2>
-  <p>Site grouping uses local rules. Topic grouping uses the browser's built-in on-device Prompt API when available. The extension does not send tab titles or URLs to a Group Tabs server, third-party API, or analytics service, and it contains no remote code.</p>
+  <p><strong>Local & Default Modes:</strong> Site grouping uses local rules on your machine. Fast offline topic grouping and Chrome's built-in Prompt API (Gemini Nano) run 100% on-device without sending tab data over the network.</p>
+  <p><strong>Optional Cloud AI (BYOK):</strong> If you explicitly choose to configure an API key for Google Gemini, OpenAI, Groq, or OpenRouter, tab titles and hostnames are transmitted directly to that provider's API over encrypted HTTPS solely to generate topic category assignments. The extension developer operates no intermediate servers and collects no data.</p>
 
   <h2>What is stored</h2>
   <ul>

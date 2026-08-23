@@ -2,6 +2,21 @@
 
 All notable changes to Group Tabs are documented here.
 
+## [0.3.0] - 2026-08-23
+
+### Added
+
+- Multi-provider AI classification: In-Browser Local Model (100% offline WebGPU/WASM), Google Gemini API (free BYOK), OpenAI / Groq / OpenRouter, and local Ollama (`localhost:11434`), enabling AI topic grouping across Dia, Brave, Arc, Opera, and Vivaldi.
+- In-browser local model manager with 1-click download, cache deletion, and offline semantic classification.
+- Interactive "Test AI Connection" tool in Settings with live validation feedback.
+- Host permissions for secure, direct communication with user-configured AI endpoints and local LLMs.
+- Informative status notifications and Settings shortcut in the popup when AI is not yet configured.
+
+### Fixed
+
+- Added defensive API guards preventing service worker crashes on Arc Browser and other environments lacking `chrome.tabGroups`.
+- Graceful degradation in Arc Browser: preserves Session Save/Restore while explaining sidebar spaces architecture.
+
 ## [0.2.0] - 2026-07-17
 
 ### Added

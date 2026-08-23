@@ -1,6 +1,11 @@
 import { byDomain, domainName, formatTitle, groupAction, CATEGORIES } from "./grouping.js";
+import { classifyTabs, getAIConfig, resolveActiveProvider, testProviderConnection } from "./ai-providers.js";
 
 const COLORS = ["blue", "red", "yellow", "green", "pink", "purple", "cyan", "orange", "grey"];
+
+// Browser compatibility checks
+const hasTabGroups = typeof chrome.tabGroups !== "undefined";
+const TAB_GROUP_ID_NONE = chrome.tabGroups?.TAB_GROUP_ID_NONE ?? -1;
 
 // Long-lived port for grouping so we can stream progress to the popup.
 chrome.runtime.onConnect.addListener((port) => {
@@ -25,10 +30,9 @@ chrome.runtime.onInstalled.addListener((details) => {
 
 // --- Auto-group: new ungrouped http tabs join/create a domain group as they load ---
 chrome.tabs.onUpdated.addListener(async (tabId, info, tab) => {
-  // cheap, no-I/O checks first — storage.get is a real IPC call and this listener
-  // fires on every tab load completion, most of which are already grouped/pinned
+  if (!hasTabGroups) return;
   if (info.status !== "complete") return;
-  if (tab.pinned || tab.groupId !== chrome.tabGroups.TAB_GROUP_ID_NONE) return;
+  if (tab.pinned || (tab.groupId !== undefined && tab.groupId !== TAB_GROUP_ID_NONE)) return;
   const name = domainName(tab.url ?? "");
   if (!name) return;
   const { autoGroup = false } = await chrome.storage.local.get("autoGroup");
@@ -42,7 +46,7 @@ chrome.tabs.onUpdated.addListener(async (tabId, info, tab) => {
   }
 
   const siblings = (
-    await chrome.tabs.query({ windowId: tab.windowId, pinned: false, groupId: chrome.tabGroups.TAB_GROUP_ID_NONE })
+    await chrome.tabs.query({ windowId: tab.windowId, pinned: false, groupId: TAB_GROUP_ID_NONE })
   ).filter((t) => t.id !== tabId && t.url?.startsWith("http") && domainName(t.url) === name);
   if (!groupAction(undefined, 1 + siblings.length)) return; // singleton stays loose, same rule as group()
 
@@ -67,7 +71,7 @@ async function runIdleOrganize() {
     await chrome.tabs.query({
       lastFocusedWindow: true,
       pinned: false,
-      groupId: chrome.tabGroups.TAB_GROUP_ID_NONE,
+      groupId: TAB_GROUP_ID_NONE,
     })
   ).filter((tab) => tab.url?.startsWith("http"));
 
@@ -102,15 +106,18 @@ async function runIdleOrganize() {
 // Keeps the last 3 auto-saves, always in storage.local (sync has write-rate limits).
 const AUTO_KEEP = 3;
 
-for (const ev of [chrome.tabGroups.onCreated, chrome.tabGroups.onUpdated, chrome.tabGroups.onRemoved]) {
-  ev.addListener(scheduleAutoSave);
+if (hasTabGroups) {
+  for (const ev of [chrome.tabGroups.onCreated, chrome.tabGroups.onUpdated, chrome.tabGroups.onRemoved]) {
+    ev?.addListener?.(scheduleAutoSave);
+  }
 }
 chrome.tabs.onUpdated.addListener((_id, info) => {
   if (info.groupId !== undefined) scheduleAutoSave();
 });
 
 async function scheduleAutoSave() {
-  const { autoSaveMins = 0.5 } = await chrome.storage.local.get("autoSaveMins");
+  if (!hasTabGroups) return;
+  const { autoSaveMins = 1 } = await chrome.storage.local.get("autoSaveMins");
   if (!autoSaveMins) return; // off
   // throttle, not debounce — resetting the alarm on every event would postpone
   // the snapshot forever while tabs are churning, which is when recovery matters
@@ -120,8 +127,9 @@ async function scheduleAutoSave() {
 
 chrome.alarms.onAlarm.addListener(async (alarm) => {
   if (alarm.name !== "autosave") return;
+  if (!hasTabGroups) return;
   // off-check at fire time too — a pending alarm survives the setting change
-  const { autoSaveMins = 0.5 } = await chrome.storage.local.get("autoSaveMins");
+  const { autoSaveMins = 1 } = await chrome.storage.local.get("autoSaveMins");
   if (!autoSaveMins) return;
   const groups = await chrome.tabGroups.query({});
   // ponytail: no groups → keep last good auto-save (crash-recovery bias over freshness)
@@ -195,7 +203,9 @@ const handlers = {
   windowSummary,
   runIdleOrganize,
   aiStatus,
+  testAIProvider,
 };
+
 chrome.runtime.onMessage.addListener((msg, _sender, sendResponse) => {
   const handler = Object.hasOwn(handlers, msg.action) ? handlers[msg.action] : undefined;
   if (!handler) {
@@ -211,20 +221,30 @@ chrome.runtime.onMessage.addListener((msg, _sender, sendResponse) => {
 // mode "domain": instant, only ungrouped tabs. mode "ai": also regroups groups WE created
 // (tracked in storage.session) — manual groups and pinned tabs are never touched.
 async function group({ mode, includeSingletons = false }, onProgress) {
+  if (!hasTabGroups) {
+    return { error: "Tab groups are not supported by this browser (e.g. Arc)." };
+  }
+
   const { ownGroups = [] } = await chrome.storage.session.get("ownGroups");
   const own = new Set(ownGroups);
   const tabs = (await chrome.tabs.query({ lastFocusedWindow: true, pinned: false })).filter(
     (t) =>
       t.url?.startsWith("http") &&
-      (t.groupId === chrome.tabGroups.TAB_GROUP_ID_NONE || (mode === "ai" && own.has(t.groupId)))
+      (t.groupId === TAB_GROUP_ID_NONE || (mode === "ai" && own.has(t.groupId)))
   );
   if (!tabs.length) return { grouped: 0, groups: 0, mode, eligible: 0, skipped: 0 };
 
   let assignment;
   if (mode === "ai") {
-    onProgress("Checking built-in AI…");
-    assignment = await aiClassify(tabs, onProgress);
-    if (!assignment) return { error: "Built-in AI unavailable on this machine" };
+    onProgress("Checking AI provider…");
+    const keepalive = setInterval(chrome.runtime.getPlatformInfo, 20_000);
+    try {
+      assignment = await classifyTabs(tabs, onProgress);
+    } catch (e) {
+      return { error: e.message || "AI classification failed" };
+    } finally {
+      clearInterval(keepalive);
+    }
   } else {
     assignment = byDomain(tabs);
   }
@@ -267,33 +287,53 @@ async function group({ mode, includeSingletons = false }, onProgress) {
   return { grouped, groups, mode, eligible: tabs.length, skipped: Math.max(0, tabs.length - grouped) };
 }
 
-// Brave/Edge and older Chromium lack the built-in Prompt API — popup hides AI controls.
 async function aiStatus() {
   try {
-    return { ai: typeof LanguageModel !== "undefined" && (await LanguageModel.availability()) !== "unavailable" };
+    const config = await getAIConfig();
+    const activeProvider = await resolveActiveProvider(config);
+    let builtinAvailable = false;
+    try {
+      builtinAvailable =
+        typeof LanguageModel !== "undefined" && (await LanguageModel.availability()) !== "unavailable";
+    } catch {
+      builtinAvailable = false;
+    }
+    return {
+      ai: activeProvider !== "none",
+      activeProvider,
+      builtinAvailable,
+      hasTabGroups,
+    };
   } catch {
-    return { ai: false };
+    return { ai: false, activeProvider: "none", builtinAvailable: false, hasTabGroups };
   }
+}
+
+async function testAIProvider(msg) {
+  return await testProviderConnection(msg.provider, msg.config);
 }
 
 async function windowSummary() {
   const win = await chrome.windows.getLastFocused();
-  const [tabs, groups] = await Promise.all([
-    chrome.tabs.query({ windowId: win.id }),
-    chrome.tabGroups.query({ windowId: win.id }),
-  ]);
+  const tabs = await chrome.tabs.query({ windowId: win.id });
+  let groups = [];
+  if (hasTabGroups) {
+    groups = await chrome.tabGroups.query({ windowId: win.id });
+  }
   const loose = tabs.filter(
-    (tab) => !tab.pinned && tab.groupId === chrome.tabGroups.TAB_GROUP_ID_NONE && tab.url?.startsWith("http")
+    (tab) => !tab.pinned && (tab.groupId === undefined || tab.groupId === TAB_GROUP_ID_NONE) && tab.url?.startsWith("http")
   ).length;
   return {
     tabs: tabs.length,
     groups: groups.length,
     loose,
     collapsed: groups.length > 0 && groups.every((group) => group.collapsed),
+    hasTabGroups,
   };
 }
 
 async function ungroupAll() {
+  if (!hasTabGroups) return { error: "Tab groups are not supported by this browser (e.g. Arc)." };
   const win = await chrome.windows.getLastFocused();
   const groups = await chrome.tabGroups.query({ windowId: win.id });
   const tabs = await chrome.tabs.query({ windowId: win.id });
@@ -309,6 +349,7 @@ async function ungroupAll() {
 }
 
 async function restoreGroups({ groups }) {
+  if (!hasTabGroups) return { error: "Tab groups are not supported by this browser (e.g. Arc)." };
   const live = new Set((await chrome.tabs.query({})).map((tab) => tab.id));
   let restored = 0;
   for (const group of groups) {
@@ -326,6 +367,7 @@ async function restoreGroups({ groups }) {
 }
 
 async function toggleCollapse() {
+  if (!hasTabGroups) return { error: "Tab groups are not supported by this browser (e.g. Arc)." };
   const win = await chrome.windows.getLastFocused();
   const groups = await chrome.tabGroups.query({ windowId: win.id });
   if (!groups.length) return { error: "No tab groups" };
@@ -334,93 +376,8 @@ async function toggleCollapse() {
   return { collapsed };
 }
 
-// Base session cached while the service worker lives (MV3 kills it after ~30s idle) —
-// model load is the expensive part, so rapid re-runs skip it.
-let baseSession = null;
-
-async function getBaseSession(onProgress) {
-  if (baseSession) return baseSession;
-  if (typeof LanguageModel === "undefined") return null;
-  // "downloadable"/"downloading" still work — create() triggers the download,
-  // and the monitor below streams progress to the popup
-  if ((await LanguageModel.availability()) === "unavailable") return null;
-  onProgress("Loading on-device model… (first run is slow)");
-  baseSession = await LanguageModel.create({
-    monitor(m) {
-      m.addEventListener("downloadprogress", (e) => onProgress(`Downloading model… ${Math.round(e.loaded * 100)}%`));
-    },
-    initialPrompts: [
-      { role: "system", content: "You group browser tabs. Assign each tab to exactly one category." },
-    ],
-  });
-  return baseSession;
-}
-
-// Chrome built-in Prompt API (Gemini Nano). Returns null when unavailable.
-async function aiClassify(tabs, onProgress) {
-  // model load and prompt() are long silent awaits with no extension-API activity,
-  // so MV3 can reap the worker after ~30s — a cheap API ping resets the idle timer
-  const keepalive = setInterval(chrome.runtime.getPlatformInfo, 20_000);
-  try {
-    const base = await getBaseSession(onProgress);
-    if (!base) return null;
-    // clone: fresh context each run, no conversation buildup toward the token limit
-    const session = await base.clone();
-    const { categories } = await chrome.storage.sync.get("categories");
-    // user-defined list = strict enum (they meant exactly those); default list =
-    // open — the model may invent a short category when nothing fits
-    const strict = !!categories;
-    const known = [...(categories ?? CATEGORIES)];
-    const schema = {
-      type: "object",
-      properties: {
-        tabs: {
-          type: "array",
-          items: {
-            type: "object",
-            properties: {
-              id: { type: "number" },
-              category: strict ? { type: "string", enum: known } : { type: "string", maxLength: 24 },
-            },
-            required: ["id", "category"],
-          },
-        },
-      },
-      required: ["tabs"],
-    };
-
-    const validIds = new Set(tabs.map((t) => t.id));
-    const batches = Math.ceil(tabs.length / 25);
-    const out = {};
-    for (let i = 0; i < tabs.length; i += 25) {
-      // Nano's context window is small — batch tabs
-      onProgress(`AI classifying ${tabs.length} tabs… (${i / 25 + 1}/${batches})`);
-      const batch = tabs.slice(i, i + 25);
-      const list = batch.map((t) => `${t.id}\t${t.title}\t${new URL(t.url).hostname}`).join("\n");
-      const rules = strict
-        ? `Categories: ${known.join(", ")}`
-        : `Categories: ${known.join(", ")} — pick the best fit; invent a new 1-2 word category ONLY when none fits.`;
-      const raw = await session.prompt(`${rules}\nTabs (id, title, host):\n${list}`, {
-        responseConstraint: schema,
-        omitResponseConstraintInput: true,
-      });
-      for (const { id, category } of JSON.parse(raw).tabs) {
-        if (!validIds.has(id)) continue;
-        (out[category] ??= []).push(id);
-        // invented categories join the list so later batches reuse them
-        if (!known.includes(category)) known.push(category);
-      }
-    }
-    session.destroy();
-    return out;
-  } catch {
-    return null; // any AI failure reported as unavailable
-  } finally {
-    clearInterval(keepalive);
-  }
-}
-
 async function save({ name }) {
+  if (!hasTabGroups) return { error: "Tab groups are not supported by this browser (e.g. Arc)." };
   const win = await chrome.windows.getLastFocused();
   const groups = await chrome.tabGroups.query({ windowId: win.id });
   if (!groups.length) return { error: "No tab groups in this window" };
@@ -453,8 +410,10 @@ async function restore({ name }) {
     );
     const tabIds = (index === 0 ? [activeTabId] : []).concat(tabs.map((tab) => tab.id));
     created.push(...tabs.map((tab) => tab.id));
-    const groupId = await chrome.tabs.group({ tabIds, createProperties: { windowId: win.id } });
-    await chrome.tabGroups.update(groupId, { title: group.title, color: group.color });
+    if (hasTabGroups) {
+      const groupId = await chrome.tabs.group({ tabIds, createProperties: { windowId: win.id } });
+      await chrome.tabGroups.update(groupId, { title: group.title, color: group.color });
+    }
   }
 
   await Promise.allSettled(created.filter((id) => id !== activeTabId).map((id) => chrome.tabs.discard(id)));
