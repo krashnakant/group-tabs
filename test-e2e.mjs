@@ -14,6 +14,7 @@ const base = `http://127.0.0.1:${server.address().port}`;
 
 const browser = await puppeteer.launch({
   headless: false,
+  ...(process.env.PUPPETEER_CHANNEL ? { channel: process.env.PUPPETEER_CHANNEL } : {}),
   args: [`--disable-extensions-except=${ROOT}`, `--load-extension=${ROOT}`],
 });
 

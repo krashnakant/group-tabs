@@ -4,7 +4,7 @@
   <meta charset="utf-8" />
   <meta name="viewport" content="width=device-width, initial-scale=1" />
   <title>Group Tabs — organize Chrome tabs without the cloud</title>
-  <meta name="description" content="Group matching Chrome tabs by site, refine them by topic with optional on-device AI, and restore saved sessions without a Group Tabs cloud service." />
+  <meta name="description" content="Group matching Chrome tabs by site, refine them by topic with optional on-device AI or your own API keys, and restore saved sessions without a Group Tabs cloud service." />
   <meta property="og:title" content="Group Tabs" />
   <meta property="og:description" content="Turn loose Chrome tabs into useful groups. Save sessions, recover missing tabs, and keep organization on-device." />
   <meta property="og:image" content="https://krashnakant.github.io/group-tabs/store-assets/marquee-promo-v3.png?v=1" />
@@ -125,12 +125,12 @@
         <div>
           <p class="eyebrow">A control surface for tab-heavy work</p>
           <h1>Tabs in. Working sets out.</h1>
-          <p class="hero-copy">Group matching sites in one click, sort them by topic with optional on-device AI, and keep useful windows as sessions.</p>
+          <p class="hero-copy">Group matching sites in one click, sort them by topic with on-device AI or your choice of model, and keep useful windows as sessions.</p>
           <div class="actions">
             <a class="button primary" href="https://chromewebstore.google.com/detail/group-tabs/phgemhmkidohfhckegoemicfjeofnlbp">Add to Chrome</a>
             <a class="button" href="https://github.com/krashnakant/group-tabs">View source</a>
           </div>
-          <p class="availability">Site grouping works everywhere · Topic grouping needs Chrome's built-in Prompt API</p>
+          <p class="availability">Site grouping works everywhere · Topic grouping via built-in Prompt API, fast offline classifier, or custom AI keys</p>
         </div>
         <div class="hero-visual"><img src="store-assets/marquee-promo-v3.png?v=1" alt="The current Group Tabs popup beside site-grouped browser tabs" /></div>
       </div>
@@ -161,8 +161,8 @@
         <div class="story-copy">
           <span class="story-index">02 · Refine</span>
           <h2>Turn site names into useful topics.</h2>
-          <p>When Chrome's built-in Prompt API is available, Group Tabs can classify eligible tabs into categories such as Work, Development, or Research. Processing stays on-device; there is no cloud fallback.</p>
-          <ul class="detail-list"><li>Topic names are customizable</li><li>Manual groups and pinned tabs stay untouched</li><li>Site grouping remains available without AI</li></ul>
+          <p>Group Tabs categorizes eligible tabs into smart topics such as Work, Development, or Shopping. Runs 100% offline via Chrome's built-in Prompt API or fast local classifier, with optional support for Google Gemini, OpenAI, Groq, or Ollama.</p>
+          <ul class="detail-list"><li>Built-in Prompt API & fast offline local classifier</li><li>Optional BYOK for Google Gemini, OpenAI, or local Ollama</li><li>Topic names and categories are fully customizable</li><li>Manual groups and pinned tabs stay untouched</li></ul>
         </div>
         <div class="story-visual"><img src="store-assets/demo-2-ai-v2.png?v=1" alt="The current Group Tabs popup after organizing twelve tabs into four topics" loading="lazy" /></div>
       </div>
@@ -183,7 +183,7 @@
     <section class="privacy">
       <div class="wrap privacy-inner">
         <div><p class="eyebrow">Private by architecture</p><h2>No analytics. No account. No developer-operated backend.</h2></div>
-        <p>Group Tabs makes no remote API calls. Chrome Sync may carry small manual sessions through your browser account; automatic recovery stays local. <a href="privacy.html">Read the full storage contract.</a></p>
+        <p>No telemetry or tracking servers. Tab organization runs locally by default; if you optionally supply an AI API key, requests go directly to that provider over encrypted HTTPS. <a href="privacy.html">Read the full privacy policy.</a></p>
       </div>
     </section>
 
