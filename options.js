@@ -55,7 +55,7 @@ async function updateStatus() {
 
 async function load() {
   const [
-    { autoSaveMins = 1, autoGroup = false, idleMode = "off", idleLastRun },
+    { autoSaveMins = 0, autoGroup = false, idleMode = "off", idleLastRun },
     {
       categories = CATEGORIES,
       aiProvider = "auto",

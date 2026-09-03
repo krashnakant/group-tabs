@@ -117,7 +117,7 @@ chrome.tabs.onUpdated.addListener((_id, info) => {
 
 async function scheduleAutoSave() {
   if (!hasTabGroups) return;
-  const { autoSaveMins = 1 } = await chrome.storage.local.get("autoSaveMins");
+  const { autoSaveMins = 0 } = await chrome.storage.local.get("autoSaveMins");
   if (!autoSaveMins) return; // off
   // throttle, not debounce — resetting the alarm on every event would postpone
   // the snapshot forever while tabs are churning, which is when recovery matters
@@ -129,7 +129,7 @@ chrome.alarms.onAlarm.addListener(async (alarm) => {
   if (alarm.name !== "autosave") return;
   if (!hasTabGroups) return;
   // off-check at fire time too — a pending alarm survives the setting change
-  const { autoSaveMins = 1 } = await chrome.storage.local.get("autoSaveMins");
+  const { autoSaveMins = 0 } = await chrome.storage.local.get("autoSaveMins");
   if (!autoSaveMins) return;
   const groups = await chrome.tabGroups.query({});
   // ponytail: no groups → keep last good auto-save (crash-recovery bias over freshness)
